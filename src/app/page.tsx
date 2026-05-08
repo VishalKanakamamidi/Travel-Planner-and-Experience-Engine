@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import styles from './page.module.css';
 
 export default function Home() {
@@ -11,7 +12,9 @@ export default function Home() {
             Invite friends, split expenses, and adapt on the go.
           </p>
           <div className={styles.ctaGroup}>
-            <button className="btn-primary">Start Planning</button>
+            <Link href="/login" className="btn-primary">
+              Start Planning
+            </Link>
           </div>
         </div>
       </div>

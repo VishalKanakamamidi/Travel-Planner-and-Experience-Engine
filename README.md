@@ -1,36 +1,46 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Travel Planning & Experience Engine
 
-## Getting Started
+A Next.js application that plans trips dynamically using user preferences, constraints, and replanning signals.
 
-First, run the development server:
+## Features
+
+- Constraint-based itinerary generation (`budget`, `pace`, `family-friendly`, `wheelchair`, `vegetarian`).
+- Dynamic dashboard experience for trip planning and instant engine feedback.
+- Weather-aware replan mode that swaps weather-sensitive activities.
+- Google integration scaffolds for:
+  - Calendar sync
+  - Weather trigger route
+  - Translate phrase route
+  - Vision OCR extraction route
+- Firebase Auth + Firestore bootstrap.
+- Secure environment validation and secret-safe config structure.
+
+## Secure Configuration
+
+Use `.env.local` for local development and keep secrets out of source code.
+
+1. Copy `.env.example` to `.env.local`.
+2. Fill in your Firebase public values (`NEXT_PUBLIC_*`).
+3. Fill server-only keys for Google/Weather integrations.
+4. In production, store server secrets in Google Secret Manager and inject into Cloud Run.
+
+## Scripts
 
 ```bash
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm run lint
+npm run test
+npm run build
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Testing
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- Unit tests: planner engine (`src/lib/planner/engine.test.ts`)
+- UI tests: dashboard render baseline (`src/app/dashboard/page.test.tsx`)
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Architecture Notes
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `src/lib/env.ts`: strict env access
+- `src/lib/planner/*`: domain logic for itinerary and replanning
+- `src/app/dashboard/*`: main problem-statement implementation
+- `src/app/api/*`: integration entry points with safe fallbacks
