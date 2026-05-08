@@ -11,7 +11,9 @@ type PublicEnvKey = keyof typeof requiredPublicEnv;
 
 function assertPublicValue(key: PublicEnvKey, value: string | undefined): string {
   if (!value) {
-    throw new Error(`Missing required environment variable: ${key}`);
+    // Cloud Build and SSR pre-render can evaluate modules before runtime env is injected.
+    // Return a placeholder here; runtime env on Cloud Run should provide real values.
+    return `missing-${key.toLowerCase()}`;
   }
 
   return value;

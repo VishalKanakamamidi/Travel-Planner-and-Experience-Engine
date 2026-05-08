@@ -7,6 +7,7 @@ import { PlaceCandidate, PlannerInput, TravelPace } from '@/lib/planner/types';
 import { signOut } from 'firebase/auth';
 import { auth } from '@/lib/firebase';
 import { useRouter } from 'next/navigation';
+import Script from 'next/script';
 
 const defaultInput: PlannerInput = {
   destination: 'Bengaluru',
@@ -29,6 +30,30 @@ interface PlacesApiResponse {
   message?: string;
 }
 
+interface CalendarSyncEvent {
+  summary: string;
+  description: string;
+  location?: string;
+  start: { dateTime: string };
+  end: { dateTime: string };
+}
+
+declare global {
+  interface Window {
+    google?: {
+      accounts: {
+        oauth2: {
+          initTokenClient: (config: {
+            client_id: string;
+            scope: string;
+            callback: (response: { access_token?: string; error?: string }) => void;
+          }) => { requestAccessToken: (options?: { prompt?: string }) => void };
+        };
+      };
+    };
+  }
+}
+
 export default function DashboardPage() {
   const [input, setInput] = useState<PlannerInput>(defaultInput);
   const [weatherRisk, setWeatherRisk] = useState(false);
@@ -36,7 +61,10 @@ export default function DashboardPage() {
   const [placesLoading, setPlacesLoading] = useState(false);
   const [placesMessage, setPlacesMessage] = useState('Click "Refresh Real Places" to load destination-specific places.');
   const [liveCandidates, setLiveCandidates] = useState<PlaceCandidate[]>([]);
+  const [calendarMessage, setCalendarMessage] = useState('');
+  const [calendarLoading, setCalendarLoading] = useState(false);
   const router = useRouter();
+  const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
 
   const fetchLivePlaces = async () => {
     setPlacesLoading(true);
@@ -79,8 +107,82 @@ export default function DashboardPage() {
     }
   };
 
+  const getCalendarAccessToken = async (): Promise<string> =>
+    new Promise((resolve, reject) => {
+      if (!googleClientId) {
+        reject(new Error('Missing NEXT_PUBLIC_GOOGLE_CLIENT_ID in env.'));
+        return;
+      }
+
+      if (!window.google?.accounts?.oauth2) {
+        reject(new Error('Google Identity script is not loaded yet.'));
+        return;
+      }
+
+      const client = window.google.accounts.oauth2.initTokenClient({
+        client_id: googleClientId,
+        scope: 'https://www.googleapis.com/auth/calendar.events',
+        callback: (response) => {
+          if (response.error || !response.access_token) {
+            reject(new Error(response.error || 'Failed to obtain Google access token.'));
+            return;
+          }
+          resolve(response.access_token);
+        },
+      });
+
+      client.requestAccessToken({ prompt: 'consent' });
+    });
+
+  const buildCalendarEvents = (): CalendarSyncEvent[] => {
+    const baseDate = new Date(input.startDate);
+    return itinerary.items.map((item, index) => {
+      const eventDate = new Date(baseDate);
+      eventDate.setDate(baseDate.getDate() + item.day - 1);
+      eventDate.setHours(9 + (index % 3) * 3, 0, 0, 0);
+      const endDate = new Date(eventDate);
+      endDate.setHours(eventDate.getHours() + item.durationHours);
+
+      return {
+        summary: `TrippyGo: ${item.title}`,
+        description: `${item.rationale}\nType: ${item.type}\nEstimated cost: $${item.estimatedCost}`,
+        location: item.address,
+        start: { dateTime: eventDate.toISOString() },
+        end: { dateTime: endDate.toISOString() },
+      };
+    });
+  };
+
+  const handleCalendarSync = async () => {
+    setCalendarLoading(true);
+    setCalendarMessage('');
+    try {
+      const accessToken = await getCalendarAccessToken();
+      const events = buildCalendarEvents();
+
+      const response = await fetch('/api/calendar/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ accessToken, events }),
+      });
+
+      const data = (await response.json()) as { synced?: number; error?: string };
+      if (!response.ok || data.error) {
+        throw new Error(data.error || 'Calendar sync failed.');
+      }
+
+      setCalendarMessage(`Synced ${data.synced ?? 0} itinerary events to your Google Calendar.`);
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Calendar sync failed.';
+      setCalendarMessage(message);
+    } finally {
+      setCalendarLoading(false);
+    }
+  };
+
   return (
     <div className={styles.pageWrapper}>
+      <Script src="https://accounts.google.com/gsi/client" strategy="afterInteractive" />
       <div className="container">
         <header className={styles.header}>
           <div>
@@ -212,6 +314,12 @@ export default function DashboardPage() {
           <h2>Engine output</h2>
           <p>{itinerary.explanation}</p>
           <p>Estimated trip spend: ${itinerary.totalEstimatedCost}</p>
+          <div className={styles.calendarRow}>
+            <button type="button" className={styles.calendarBtn} onClick={handleCalendarSync} disabled={calendarLoading}>
+              {calendarLoading ? 'Syncing to Calendar...' : 'Sync to Google Calendar'}
+            </button>
+            {calendarMessage ? <p className={styles.sourceText}>{calendarMessage}</p> : null}
+          </div>
         </section>
 
         <section className={styles.itinerarySection}>
